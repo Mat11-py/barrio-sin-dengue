@@ -1,0 +1,7 @@
+node_modules/
+.next/
+.env
+.env.local
+web/.env.local
+data/raw/*.xlsx
+.DS_Store

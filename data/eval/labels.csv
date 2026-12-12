@@ -1,0 +1,4 @@
+archivo,es_valida,tipo_recipiente,agua_visible,accion_recomendada
+eval_01.jpg,true,llanta,si,eliminar
+eval_02.jpg,true,tanque_cisterna,si,escobillar_lavar_y_tapar
+eval_03.jpg,false,,no_se_puede_determinar,

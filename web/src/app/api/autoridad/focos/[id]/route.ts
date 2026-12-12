@@ -1,0 +1,95 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { fail, ok } from "@/lib/api";
+import { detalleFocoAutoridad } from "@/server/servicios/autoridadFocos";
+import { cambiarEstadoFoco } from "@/server/servicios/cambiarEstado";
+
+export async function GET(
+  _req: Request,
+  ctx: RouteContext<"/api/autoridad/focos/[id]">,
+) {
+  try {
+    const { id } = await ctx.params;
+    const data = await detalleFocoAutoridad(id);
+    return NextResponse.json(ok(data));
+  } catch (e) {
+    const err = e as { codigo?: string; status?: number; message?: string };
+    return NextResponse.json(
+      fail(
+        err.codigo ?? "ERROR_FOCO",
+        err.message ?? "No pudimos cargar el foco.",
+      ),
+      { status: err.status ?? 500 },
+    );
+  }
+}
+
+const PatchMeta = z.object({
+  estado: z.enum(["pendiente", "en_intervencion", "resuelto", "descartado"]),
+  nota: z.string().max(500).optional().nullable(),
+  autoridad: z.string().max(120).optional().nullable(),
+});
+
+export async function PATCH(
+  req: Request,
+  ctx: RouteContext<"/api/autoridad/focos/[id]">,
+) {
+  try {
+    const { id } = await ctx.params;
+    const contentType = req.headers.get("content-type") ?? "";
+    let meta: z.infer<typeof PatchMeta>;
+    let foto: Buffer | null = null;
+
+    if (contentType.includes("multipart/form-data")) {
+      const form = await req.formData();
+      meta = PatchMeta.parse({
+        estado: form.get("estado"),
+        nota: form.get("nota") || null,
+        autoridad: form.get("autoridad") || null,
+      });
+      const archivo = form.get("foto_despues");
+      if (archivo instanceof File && archivo.size > 0) {
+        foto = Buffer.from(await archivo.arrayBuffer());
+      }
+    } else {
+      meta = PatchMeta.parse(await req.json());
+    }
+
+    const foco = await cambiarEstadoFoco({
+      foco_id: id,
+      estado_nuevo: meta.estado,
+      nota: meta.nota,
+      autoridad: meta.autoridad,
+      foto_despues: foto,
+    });
+
+    return NextResponse.json(
+      ok({
+        foco,
+        mensaje:
+          meta.estado === "resuelto"
+            ? "Foco marcado como resuelto"
+            : meta.estado === "en_intervencion"
+              ? "Foco marcado en intervención"
+              : meta.estado === "descartado"
+                ? "Foco descartado"
+                : "Estado actualizado",
+      }),
+    );
+  } catch (e) {
+    const err = e as { codigo?: string; status?: number; message?: string };
+    if (e instanceof z.ZodError) {
+      return NextResponse.json(
+        fail("DATOS_INVALIDOS", "Revisa el estado o la nota enviados."),
+        { status: 400 },
+      );
+    }
+    return NextResponse.json(
+      fail(
+        err.codigo ?? "ERROR_ESTADO",
+        err.message ?? "No pudimos cambiar el estado.",
+      ),
+      { status: err.status ?? 500 },
+    );
+  }
+}

@@ -1,0 +1,56 @@
+import "server-only";
+import { z } from "zod";
+
+const EnvSchema = z.object({
+  GEMINI_API_KEY: z.string().optional(),
+  GEMMA_MODEL: z.string().optional(),
+  GEMINI_MODEL: z.string().default("gemini-3.8-flash"),
+  SUPABASE_URL: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || undefined)
+    .pipe(z.string().url().optional()),
+  SUPABASE_SERVICE_ROLE_KEY: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || undefined),
+  DISTRITO_SEMILLAS: z.string().default("SAN JUAN DE LURIGANCHO"),
+  NEXT_PUBLIC_FECHA_CORTE_CASOS: z.string().default("2026-12-10"),
+  LIMITE_REPORTES_DIA: z.coerce.number().int().positive().default(10),
+});
+
+export type AppConfig = z.infer<typeof EnvSchema> & {
+  supabaseListo: boolean;
+  geminiListo: boolean;
+};
+
+let cache: AppConfig | null = null;
+
+export function getConfig(): AppConfig {
+  if (cache) return cache;
+
+  const parsed = EnvSchema.safeParse({
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GEMMA_MODEL: process.env.GEMMA_MODEL,
+    GEMINI_MODEL: process.env.GEMINI_MODEL,
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    DISTRITO_SEMILLAS: process.env.DISTRITO_SEMILLAS,
+    NEXT_PUBLIC_FECHA_CORTE_CASOS: process.env.NEXT_PUBLIC_FECHA_CORTE_CASOS,
+    LIMITE_REPORTES_DIA: process.env.LIMITE_REPORTES_DIA,
+  });
+
+  if (!parsed.success) {
+    throw new Error(
+      `Variables de entorno inválidas: ${parsed.error.issues.map((i) => i.path.join(".")).join(", ")}`,
+    );
+  }
+
+  const data = parsed.data;
+  cache = {
+    ...data,
+    supabaseListo: Boolean(data.SUPABASE_URL && data.SUPABASE_SERVICE_ROLE_KEY),
+    geminiListo: Boolean(data.GEMINI_API_KEY),
+  };
+  return cache;
+}
